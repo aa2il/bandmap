@@ -25,18 +25,15 @@ import time
 import socket
 import json
 import platform
+import queue
 
 from datetime import datetime
 from dx.spot_processing import ChallengeData
 from dx.cluster_connections import *
 from fileio import parse_adif, read_text_file
 
-if sys.version_info[0]==3:
-    from tkinter import *
-    import tkinter.font
-else:
-    from Tkinter import *
-    import tkFont
+from tkinter import *
+import tkinter.font
 
 from rig_io import bands,HF_BANDS,VHF_BANDS,CONTEST_BANDS
 from cluster_feed import *
@@ -173,6 +170,7 @@ class BandMapGUI:
         P.qsos=[]
         P.last_check=datetime.now()
         self.READY=False
+        self.update_queue = queue.Queue()
 
         if P.FT4:
             self.FT_MODE='FT4'
@@ -376,20 +374,28 @@ class BandMapGUI:
         self.root.update_idletasks()
         self.root.update()
 
-        # Bind event handler for gui updates from other threads
-        self.root.bind("<<insertEntry>>", self.InsertHandler) 
-        self.root.bind("<<deleteEntry>>", self.DeleteHandler) 
-        self.root.bind("<<updateEntry>>", self.UpdateHandler) 
-        self.root.bind("<<configEntry>>", self.ConfigHandler) 
-        self.root.bind("<<MaintainSanity>>", self.SanityHandler) 
-            
+        # Bind event handlers for gui updates from other threads
+        # THIS IS NOT VIABLE as Tcl has a memeory leak!!!!
+        #self.root.bind("<<insertEntry>>", self.InsertHandler) 
+        #self.root.bind("<<deleteEntry>>", self.DeleteHandler) 
+        #self.root.bind("<<updateEntry>>", self.UpdateHandler) 
+        #self.root.bind("<<configEntry>>", self.ConfigHandler) 
+        #self.root.bind("<<MaintainSanity>>", self.SanityHandler) 
+        #self.root.bind("<<ClearSpotList>>", self.ClearListHandler) 
+        #self.root.bind("<<SelectBands>>", self.SelectBandsHandler) 
+
+    """
     # Functions to handle gui updates from non-main threads
     def InsertHandler(self,evt):
         P=self.P
+        if P.MEM:
+            P.MEM.take_snapshot('Insert Handler IN ...')
         #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& INSERT state=',evt.state)
         self.lb.insert(P.idx,P.entry)
         self.lb.itemconfigure(P.idx, background=P.color)
-        
+        if P.MEM:
+            P.MEM.take_snapshot('... Insert Handler OUT')
+    
     def DeleteHandler(self,evt):
         P=self.P
         #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& DELETE state=',evt.state)
@@ -403,7 +409,7 @@ class BandMapGUI:
         self.lb.delete(P.idx)
         self.lb.insert(P.idx,P.entry)
         self.lb.itemconfigure(P.idx, background=P.color)
-
+    
     def ConfigHandler(self,evt):
         P=self.P
         #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& CONFIG state=',evt.state)
@@ -411,9 +417,25 @@ class BandMapGUI:
 
     def SanityHandler(self,evt):
         P=self.P
+        if P.MEM:
+            P.MEM.take_snapshot('Sanity Handler IN ...')
         #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& SANITY state=',evt.state)
         self.LBsanity()
+        if P.MEM:
+            P.MEM.take_snapshot('... Sanity Handler OUT')
+    
+    def ClearListHandler(self,evt):
+        P=self.P
+        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& CLEAR LIST state=',evt.state)
+        self.Clear_Spot_List()
 
+    def SelectBandsHandler(self,evt):
+        P=self.P
+        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& SELECT BANDS state=',evt.state)
+        self.band.set(P.NEW_BAND)
+        self.SelectBands()
+    """
+        
     # Function to actually get things going        
     def run(self):
     
@@ -445,8 +467,8 @@ class BandMapGUI:
         print('Initial server=',self.P.SERVER)
         self.node.set(self.P.SERVER)
         
-        self.WatchDog()
         self.READY=True
+        self.CheckQueue()
 
 
     # Callback to handle mouse wheel scrolling since Tk doesn't seem to do a very good job of it
@@ -623,7 +645,7 @@ class BandMapGUI:
         P=self.P
 
         print('COLLECT_SPOTS: nspots=',len(P.SpotList),'\tband=',band,
-              '\nReverse=',REVERSE,'\tOVERRIDE=',OVERRIDE,'\tCONTEST_MODE=', self.P.CONTEST_MODE)
+              '\nReverse=',REVERSE,'\tOVERRIDE=',OVERRIDE,'\tCONTEST_MODE=',P.CONTEST_MODE)
 
         if band=='MW':
             iband=160
@@ -635,21 +657,21 @@ class BandMapGUI:
         spots=[]
         for x in P.SpotList:
             keep= x and x.band == iband
-            if self.P.DX_ONLY:
+            if P.DX_ONLY:
                 # Retain only stations outside US or SESs
                 keep = keep and (x.dx_station.country!='United States' or len(x.dx_call)==3 or \
                                  x.dx_call=='WM3PEN') 
-            if self.P.NA_ONLY:
+            if P.NA_ONLY:
                 # Retain only stations in North America
                 keep = keep and x.dx_station.continent=='NA'
 
-            if self.P.NEW_CWOPS_ONLY:
+            if P.NEW_CWOPS_ONLY:
                 # Retain only cwops stations not worked yet this year
-                keep = keep and self.P.ClusterFeed.cwops_worked_status(x.dx_call)==1
+                keep = keep and P.ClusterFeed.cwops_worked_status(x.dx_call)==1
 
-            if self.P.NEW_MULTS_ONLY:
+            if P.NEW_MULTS_ONLY:
                 # Retain only new multipliers
-                keep = keep and self.P.ClusterFeed.cwops_worked_status(x.dx_call)==1
+                keep = keep and P.ClusterFeed.cwops_worked_status(x.dx_call)==1
 
             # Retain only modes we are interested in
             xm = x.mode
@@ -657,16 +679,16 @@ class BandMapGUI:
                 xm='DIGI'
             elif xm in ['SSB','LSB','USB','FM']:
                 xm='PH'
-            #if keep and (xm not in self.P.SHOW_MODES):
-            #    print('COLLECT_SPOTS: Culling',xm,'spot - ', self.P.SHOW_MODES)
-            keep = keep and (xm in self.P.SHOW_MODES)
+            #if keep and (xm not in P.SHOW_MODES):
+            #    print('COLLECT_SPOTS: Culling',xm,'spot - ', P.SHOW_MODES)
+            keep = keep and (xm in P.SHOW_MODES)
 
             # Check for dupes
             if keep:
-                match = self.P.ClusterFeed.B4(x,band)
-                c,c2,age=self.P.ClusterFeed.spot_color(match,x)
+                match = P.ClusterFeed.B4(x,band)
+                c,c2,age=P.ClusterFeed.spot_color(match,x)
                 x.color=c
-                if not (self.P.SHOW_DUPES or OVERRIDE):
+                if not (P.SHOW_DUPES or OVERRIDE):
                     keep = keep and (c2!='r')
                 #print('COLLECT SPOTS:',x.dx_call,c,c2,keep,band,match)
                 #print('\tx.color=',x.color)
@@ -909,16 +931,20 @@ class BandMapGUI:
     # Callback to clear all spots
     def Clear_Spot_List(self):
         P=self.P
-        print("\n------------- Clear Spot List -------------",self.P.CLUSTER,'\n')
+        if P.MEM:
+            P.MEM.take_snapshot('Clear Spot List IN ...')
+        print("\n------------- Clear Spot List -------------",P.CLUSTER,'\n')
         P.nspots=0
         P.SpotList=[];
         P.current=[]
         self.lb.delete(0, END)
+        if P.MEM:
+            P.MEM.take_snapshot('... Clear Spot List OUT')
 
     #########################################################################################
 
-    # Watch Dog 
-    def WatchDog(self):
+    # Function to check update queue and other maintanace tasks
+    def CheckQueue(self):
         #print('BM WATCH DOG ...')
         P=self.P
         sock = P.sock
@@ -930,18 +956,44 @@ class BandMapGUI:
                 
         # Monitor memory usage
         if P.MEM:
-            P.MEM.take_snapshot()
-            
+            P.MEM.take_snapshot('Check Quese')
+
+        # Check the update queue
+        try:
+            while True:
+                msg = self.update_queue.get_nowait()
+                print('CHECK QUEUE: msg=',msg)
+                if msg[0] == "Insert":
+                    self.lb.insert(msg[1],msg[2])
+                    self.lb.itemconfigure(msg[1], background=msg[3])
+                elif msg[0] == "Update":
+                    self.lb.delete(msg[1])
+                    self.lb.insert(msg[1],msg[2])
+                    self.lb.itemconfigure(msg[1], background=msg[3])
+                elif msg[0] == "Delete":
+                    self.lb.delete(msg[1])
+                elif msg[0] == "Config":
+                    self.lb.itemconfigure(msg[1], background=msg[2])
+                elif msg[0] == "Sanity":
+                    self.LBsanity()
+                elif msg[0] == "SetBand":
+                    self.band.set(msg[1])
+                    self.SelectBands()
+                elif msg[0] == "Clear":
+                    self.Clear_Spot_List()
+        except queue.Empty:
+            pass
+        
         # Check for antenna or mode or band changes
         # Should combine these two
         if VERBOSITY>0:
             logging.info("Calling Get Band & Freq ...")
         if self.P.SERVER=="WSJT":
             tmp = self.P.ClusterFeed.tn.wsjt_status()
-            #print('WatchDog:',tmp)
+            #print('CheckQueue:',tmp)
             if all(tmp):
                 if not self.Ready:
-                    print('WatchDog - Ready to go ....')
+                    print('CheckQueue - Ready to go ....')
                     self.P.ClusterFeed.tn.configure_wsjt(NewMode=self.FT_MODE)
                     self.Ready=True
 
@@ -955,14 +1007,14 @@ class BandMapGUI:
                     self.rig_freq = 1e-3*sock.get_freq(VFO=self.P.RIG_VFO)
                     self.rig_band = freq2band(1e-3*self.rig_freq)
             except:
-                error_trap('WATCHDOG: Problem reading rig freq/band',True)
+                error_trap('CHECK QUEUE: Problem reading rig freq/band',True)
 
         try:
             if sock:
                 self.SelectAnt(-1,VERBOSITY=0)
                 self.SelectMode('',VERBOSITY=0)
         except:
-            error_trap('WATCHDOG: Problem reading rig antenna/mode',True)
+            error_trap('CHECK QUEUE: Problem reading rig antenna/mode',True)
 
         # Try to connect to the keyer
         if self.P.BM_UDP_CLIENT:
@@ -972,20 +1024,20 @@ class BandMapGUI:
                     self.P.bm_udp_client=open_udp_client(self.P,KEYER_UDP_PORT,
                                                       bm_udp_msg_handler)
                     if self.P.bm_udp_client:
-                        print('BM GUI->WatchDog: Opened connection to KEYER.')
+                        print('BM GUI->CHECK QUEUE: Opened connection to KEYER.')
                         self.P.bm_udp_ntries=0
                 else:
-                    print('WATCHDOG: Unable to open UDP client (keyer) - too many attempts',self.P.bm_udp_ntries)
+                    print('CHECK QUEUE: Unable to open UDP client (keyer) - too many attempts',self.P.bm_udp_ntries)
 
         # Check if socket is dead
         if sock and sock.ntimeouts>=10:
-            print('\tWATCHDOG: *** Too many socket timeouts - port is probably closed - giving up -> sys.exit ***\n')
+            print('\CHECK QUEUE: *** Too many socket timeouts - port is probably closed - giving up -> sys.exit ***\n')
             sys.exit(0)
 
         # Re-schedule to do it all over again in 1-second
         self.root.update_idletasks()
         self.root.update()
-        self.root.after(1*1000, self.WatchDog)
+        self.root.after(1*1000, self.CheckQueue)
 
     #########################################################################################
 

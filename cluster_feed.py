@@ -258,7 +258,7 @@ class ClusterFeed:
 
         P=self.P
         fp=self.fp
-        VERBOSITY = self.P.DEBUG
+        VERBOSITY = P.DEBUG
 
         if VERBOSITY>=1:
             print('CLUSTER FEED A: nspots=',P.nspots,len(P.SpotList),len(P.current))
@@ -267,7 +267,7 @@ class ClusterFeed:
             print('CLUSTER_FEED: Too many errors - giving up!',self.nerrors)
             return 0
 
-        if self.P.TEST_MODE:
+        if P.TEST_MODE:
 
             # Read a line from the recorded spots file
             if not self.tn.closed:
@@ -285,7 +285,7 @@ class ClusterFeed:
 
             #print('CLUSTER_FEED: line=',line)
                 
-        elif self.P.CLUSTER=='WSJT':
+        elif P.CLUSTER=='WSJT':
 
             spot = self.tn.get_spot2(None,0)
             line = self.tn.convert_spot(spot)
@@ -297,9 +297,9 @@ class ClusterFeed:
 
             # Check for band changes
             if self.tn.nsleep>=1:
-                band  = self.P.GUI_BAND
+                band  = P.GUI_BAND
                 #logging.info("Calling Get band ...")
-                frq2 = 1e-6*self.P.sock.get_freq(VFO=self.P.RIG_VFO)
+                frq2 = 1e-6*P.sock.get_freq(VFO=P.RIG_VFO)
                 band2 = freq2band(frq2)
                 #print('CLUSTER_FEED: band/band2=',band,band2)
                 if band2==0 or not band2:
@@ -309,8 +309,11 @@ class ClusterFeed:
                     band2=tmp
                 if band!=band2:
                     print('CLUSTER_FEED: BAND.SET band2=',band2)
-                    self.P.bm_gui.band.set(band2)
-                    self.P.bm_gui.SelectBands()
+                    #P.NEW_BAND=bands2
+                    #P.bm_gui.root.event_generate("<<SelectBands>>",
+                    #                             when="tail",
+                    #                             state=7)
+                    P.bm_gui.update_queue.put(['SetBand',bands2])
 
             # Check for antenna changes
             #self.SelectAnt(-1)
@@ -322,7 +325,7 @@ class ClusterFeed:
                 print('CLUSTER FEED: Reading tn ...')
             if self.tn:
                 try:
-                    line = self.tn.read_until(b"\n",self.P.TIME_OUT).decode("utf-8")
+                    line = self.tn.read_until(b"\n",P.TIME_OUT).decode("utf-8")
                 except ConnectionResetError:
                     err = error_trap('CLUSTER_FEED: Whooops! Lost connection to cluster server ???')
                     print('err=',err)
@@ -343,7 +346,7 @@ class ClusterFeed:
                 return 0
         
             if line=='': 
-                #print('CLUSTER FEED: Time out ',self.P.TIME_OUT)
+                #print('CLUSTER FEED: Time out ',P.TIME_OUT)
                 return 0
             elif not "\n" in line:
                 # Dont let timeout happen before we get entire line
@@ -358,10 +361,10 @@ class ClusterFeed:
                     return 0
 
         if len(line)>5:
-            if self.P.ECHO_ON or VERBOSITY>=1:
+            if P.ECHO_ON or VERBOSITY>=1:
                 #print('>>> Cluster Feed:',line.rstrip())
                 print('==> ',line.rstrip())
-            if self.P.SAVE_SPOTS:
+            if P.SAVE_SPOTS:
                 fp.write(line.rstrip()+'\n')
                 fp.flush()
 
@@ -371,18 +374,28 @@ class ClusterFeed:
                 return 0
 
         # Process the spot
-        if len(line)>0 and self.P.data:
+        if len(line)>0 and P.data:
+            #if P.MEM:
+            #    P.MEM.take_snapshot('Digest B4 ...')
             self.digest_spot(line)
+            #if P.MEM:
+            #    P.MEM.take_snapshot('... Digest AFTER')
             
         return 1
 
         
     # Callback to reset telnet connection
     def Reset(self):
-        print("\nCLUSTER FEED-> Reset --- Cluster=",self.P.CLUSTER,'\n')
-        self.P.bm_gui.status_bar.setText("RESET - "+self.P.CLUSTER)
+        P=self.P
+        
+        print("\nCLUSTER FEED-> Reset --- Cluster=",P.CLUSTER,'\n')
+        P.bm_gui.status_bar.setText("RESET - "+P.CLUSTER)
         self.nerrors=0
-        self.P.bm_gui.Clear_Spot_List()
+
+        #P.bm_gui.root.event_generate("<<ClearSpotList>>",
+        #                             when="tail",
+        #                             state=6)
+        P.bm_gui.update_queue.put(['Clear'])
 
         # Close down existing connection
         if self.tn:
@@ -390,17 +403,17 @@ class ClusterFeed:
             time.sleep(.1)
             
         try:
-            self.tn = connection(self.P.TEST_MODE,self.P.CLUSTER, \
-                                 self.P.OPERATOR,self.P.WSJT_FNAME)
-            print("CLUSTER FEED->Reset --- Connected to",self.P.CLUSTER,'\ttn=',self.tn)
+            self.tn = connection(P.TEST_MODE,P.CLUSTER, \
+                                 P.OPERATOR,P.WSJT_FNAME)
+            print("CLUSTER FEED->Reset --- Connected to",P.CLUSTER,'\ttn=',self.tn)
             OK=self.test_telnet_connection()
         except:
-            error_trap('CLUSTER FEED->Reset --- Problem connecting to node'+self.P.CLUSTER)
+            error_trap('CLUSTER FEED->Reset --- Problem connecting to node'+P.CLUSTER)
             OK=False
             
         if not OK:
             print("CLUSTER FEED->Reset --- Now what Sherlock?! - Looks like we've lost the telnet connect ***\n")
-            self.P.bm_gui.status_bar.setText('Lost telnet connection?!')
+            P.bm_gui.status_bar.setText('Lost telnet connection?!')
             self.tn = None
 
 
@@ -421,9 +434,14 @@ class ClusterFeed:
     def digest_spot(self,line):
 
         P=self.P
-        VERBOSITY = self.P.DEBUG
+        VERBOSITY = P.DEBUG
         #if P.GUI_BAND==None:
-        #    P.GUI_BAND = self.P.bm_gui.band.get()
+        #    P.GUI_BAND = P.bm_gui.band.get()
+
+        if not P.bm_gui.READY:
+            print('\nDIGEST SPOT: GUI not yet ready - ignoring spot')
+            print('\tline=',line)
+            return        
             
         if not self.acquire_lock('DIGEST_SPOT 1',line):
             return
@@ -433,17 +451,17 @@ class ClusterFeed:
             print('\nDIGEST SPOT: LOGGED Contact Detected ...')
             qso=parse_adif(-1,line)
             #print('qso=',qso)
-            self.P.qsos.append( qso[0] )
+            P.qsos.append( qso[0] )
             #print('self.qsos=',self.qsos)
             self.lb_update()
 
-        if self.P.CLUSTER=='WSJT':
+        if P.CLUSTER=='WSJT':
             print('SPOT:',line,len(line))
         obj = Spot(line)
         if obj.spotter_call not in [P.MY_CALL,P.OPERATOR]:
             obj.snr=''
 
-        if self.P.ECHO_ON:
+        if P.ECHO_ON:
             print('OBJ:')
             pprint(vars(obj))
         sys.stdout.flush()
@@ -470,7 +488,7 @@ class ClusterFeed:
                 print('DIGEST SPOT: *** NEED A CORRECTION ***',dx_call)
                 dx_call = P.corrections[dx_call]
                 obj.dx_call = dx_call
-            elif dx_call[0]=='T' and dx_call[1:] in self.P.members:
+            elif dx_call[0]=='T' and dx_call[1:] in P.members:
                 dx_call = dx_call[1:]
                 obj.dx_call = dx_call
             elif len(dx_call)>=7 and dx_call[-3:] in ['CWT','SST','MST']:
@@ -478,13 +496,13 @@ class ClusterFeed:
                 obj.dx_call = dx_call
 
             # Reject FT8/4 spots if we're in a contest
-            m = self.P.GUI_MODE
-            if self.P.CONTEST_MODE:
+            m = P.GUI_MODE
+            if P.CONTEST_MODE:
                 if m=='CW' and obj.mode in ['FT4','FT8','DIGITAL']:
                     keep=False
 
             # Reject calls that really aren't calls
-            b = self.P.GUI_BAND
+            b = P.GUI_BAND
             if keep:
                 if not dx_call or len(dx_call)<=2 or not obj.dx_station: 
                     keep=False
@@ -502,14 +520,14 @@ class ClusterFeed:
                 print('keep=',keep,'\tb=',b)
         
             if keep:
-                if dx_call in [self.P.MY_CALL,self.P.OPERATOR] or \
-                   (self.P.ECHO_ON and False):
+                if dx_call in [P.MY_CALL,P.OPERATOR] or \
+                   (P.ECHO_ON and False):
                     print('keep:',line.strip())
 
                 # Highlighting in WSJT-X window
-                if self.P.CLUSTER=='WSJT':
-                    for qso in self.P.qsos:
-                        if self.P.CW_SS:
+                if P.CLUSTER=='WSJT':
+                    for qso in P.qsos:
+                        if P.CW_SS:
                             # Can only work each station once regardless of band in this contest
                             match = dx_call==qso['call']
                         else:
@@ -529,7 +547,7 @@ class ClusterFeed:
                                 bg=0
                         except:
                             bg=0
-                        self.P.ClusterFeed.tn.highlight_spot(dx_call,fg,bg)
+                        P.ClusterFeed.tn.highlight_spot(dx_call,fg,bg)
                         #print('DIGEST SPOT: call=',obj.dx_call,'\tsnr=',obj.snr,
                         #'\tfg/bg=',fg,bg,'\t',obj.snr.isnumeric(),int(obj.snr),len(obj.snr))
 
@@ -548,8 +566,9 @@ class ClusterFeed:
                     sys.exit(0)
                 now = datetime.utcnow().replace(tzinfo=UTC)
                 year=now.year
-                obj.needed = self.P.data.needed_challenge(dxcc,str(band)+'M',0)
-                obj.need_this_year = self.P.data.needed_challenge(dxcc,year,0) and self.P.SHOW_NEED_YEAR
+                obj.needed = P.data.needed_challenge(dxcc,str(band)+'M',0)
+                obj.need_this_year = P.data.needed_challenge(dxcc,year,0) \
+                    and P.SHOW_NEED_YEAR
 
                 # Reconcile mode
                 if mode in ['CW']:
@@ -560,10 +579,10 @@ class ClusterFeed:
                     mode2='Data'
                 else:
                     mode2='Unknown'
-                obj.need_mode = self.P.data.needed_challenge(dxcc,mode2,0) and self.P.SHOW_NEED_MODE
+                obj.need_mode = P.data.needed_challenge(dxcc,mode2,0) and P.SHOW_NEED_MODE
 
                 # Contest multipliers
-                obj.new_mult=self.P.SCORING.new_multiplier(obj.dx_call,band)
+                obj.new_mult=P.SCORING.new_multiplier(obj.dx_call,band)
             
                 # Determine color for this spot
                 match = self.B4(obj,str(band)+'m')
@@ -573,7 +592,7 @@ class ClusterFeed:
                 # Check if this call is already there
                 # Need some error trapping here bx we seem to get confused sometimes
                 try:
-                    b = self.P.GUI_BAND
+                    b = P.GUI_BAND
                 except:
                     b = ''
 
@@ -602,7 +621,7 @@ class ClusterFeed:
                         P.SpotList[i].snr=obj.snr
                         P.SpotList[i].wpm=obj.wpm
                         P.SpotList[i].color=obj.color
-                        if self.P.CLUSTER=='WSJT':
+                        if P.CLUSTER=='WSJT':
                             P.SpotList[i].df=obj.df
                         if VERBOSITY>=2:
                             print('\tB i=',i,P.SpotList[i].dx_call,
@@ -619,7 +638,7 @@ class ClusterFeed:
                         P.current[i].wpm=obj.wpm
                         P.current[i].color=obj.color
                         
-                        if self.P.CLUSTER=='WSJT':
+                        if P.CLUSTER=='WSJT':
                             df = int( obj.df )
                             P.current[i].df=obj.df
                             try:
@@ -635,11 +654,13 @@ class ClusterFeed:
                             P.entry="%-6.1f  %-10.19s  %+6.6s %-15.16s %+4.4s" % \
                                 (freq,dx_call,mode,cleanup(dxcc),val)
                             
-                        P.idx=idx2[0]
-                        P.color=obj.color
-                        P.bm_gui.root.event_generate("<<updateEntry>>",
-                                                     when="tail",
-                                                     state=5)
+                        #P.idx=idx2[0]
+                        #P.color=obj.color
+                        #P.bm_gui.root.event_generate("<<updateEntry>>",
+                        #                             when="tail",
+                        #                             state=5)
+                        msg=['Update',idx2[0],P.entry,obj.color]
+                        P.bm_gui.update_queue.put(msg)
                         
                 else:
                     
@@ -652,13 +673,13 @@ class ClusterFeed:
 
                     # Show only those spots on the list that are from the desired band
                     try:
-                        if self.P.GUI_BAND=='MW':
+                        if P.GUI_BAND=='MW':
                             BAND=DEFAULT_BAND = '20m'
                         else:
-                            BAND = int( self.P.GUI_BAND.replace('m','') )
+                            BAND = int( P.GUI_BAND.replace('m','') )
                     except:
                         error_trap('DIGEST SPOT: ?????')
-                        print('band=',self.P.GUI_BAND)
+                        print('band=',P.GUI_BAND)
                         self.lock.release()
                         return
                     
@@ -667,25 +688,25 @@ class ClusterFeed:
 
                         # Cull out U.S. stations, except SESs (Useful for chasing DX)
                         dxcc = obj.dx_station.country
-                        if self.P.DX_ONLY and dxcc=='United States' and len(obj.dx_call)>3:
+                        if P.DX_ONLY and dxcc=='United States' and len(obj.dx_call)>3:
                             self.lock.release()
                             return True
 
                         # Cull out stations not in North America (useful for NAQP for example)
                         cont = obj.dx_station.continent
                         #print('cont=',cont)
-                        if self.P.NA_ONLY and cont!='NA':
+                        if P.NA_ONLY and cont!='NA':
                             self.lock.release()
                             return True
 
                         # Cull out stations non-cwops or cwops we've worked this year - useful for ACA
                         status=self.cwops_worked_status(obj.dx_call)
-                        if self.P.NEW_CWOPS_ONLY and status!=1:
+                        if P.NEW_CWOPS_ONLY and status!=1:
                             self.lock.release()
                             return True                    
 
                         # Cull out stations that are not new multipliers
-                        if self.P.NEW_MULTS_ONLY and obj.new_mult:
+                        if P.NEW_MULTS_ONLY and obj.new_mult:
                             self.lock.release()
                             return True                    
 
@@ -695,13 +716,13 @@ class ClusterFeed:
                             xm='DIGI'
                         elif xm in ['SSB','LSB','USB','FM']:
                             xm='PH'
-                        if xm not in self.P.SHOW_MODES:
-                            #print('DIGEST SPOT: Culling',xm,'spot - ', self.P.SHOW_MODES)
+                        if xm not in P.SHOW_MODES:
+                            #print('DIGEST SPOT: Culling',xm,'spot - ', P.SHOW_MODES)
                             self.lock.release()
                             return True
 
                         # Cull dupes
-                        if not self.P.SHOW_DUPES:
+                        if not P.SHOW_DUPES:
                             if obj.color=='red':
                                 self.lock.release()
                                 return True
@@ -718,7 +739,7 @@ class ClusterFeed:
                                 print(cc.dx_call,cc.frequency)
                         P.current.insert(idx2[0], obj )
 
-                        if self.P.CLUSTER=='WSJT':
+                        if P.CLUSTER=='WSJT':
                             df = int( obj.df )
                             P.entry="%4d  %-10.10s  %+6.6s %-17.17s %+4.4s" % \
                                 (df,dx_call,mode,cleanup(dxcc),obj.snr)
@@ -729,14 +750,17 @@ class ClusterFeed:
                                 val = obj.snr
                             P.entry="%-6.1f  %-10.10s  %+6.6s %-15.15s %+4.4s" % \
                                 (freq,dx_call,mode,cleanup(dxcc),val)
-                            
-                        P.idx=idx2[0]
-                        P.color=obj.color
-                        P.bm_gui.root.event_generate("<<insertEntry>>",
-                                                     when="tail",
-                                                     state=1)
 
+                        #P.idx=idx2[0]
+                        #P.color=obj.color
+                        #P.bm_gui.root.event_generate("<<insertEntry>>",
+                        #                             when="tail",
+                        #                             state=1)
+                        msg=['Insert',idx2[0],P.entry,obj.color]
+                        P.bm_gui.update_queue.put(msg)
+ 
         # Check if we need to cull old spots
+        """
         try:
             # Not sure why this can generate a "not in main loop" error at startup?
             if P.bm_gui.READY:
@@ -750,8 +774,10 @@ class ClusterFeed:
             error_trap('DIGET SPOT: Problem generating event to MaintainSanity???')
             print('\tline=',line)
             print('\tGUI Ready=',P.bm_gui.READY)
+        """
+        P.bm_gui.update_queue.put(['Sanity'])
         
-        dt = (datetime.now() - self.P.last_check).total_seconds()/60      # In minutes
+        dt = (datetime.now() - P.last_check).total_seconds()/60      # In minutes
         if dt>1:
             self.cull_old_spots()
 
@@ -828,20 +854,24 @@ class ClusterFeed:
                                     #      x.time,'\t',x.frequency,'\t',x.band,"\tage=",age)
                                     x.color=c
                                     P.current[idx2[0]].color=c
-                                    P.idx=idx2[0]
-                                    P.color=c
-                                    P.bm_gui.root.event_generate("<<configEntry>>",
-                                                                 when="tail",
-                                                                 state=3)
+                                    #P.idx=idx2[0]
+                                    #P.color=c
+                                    #P.bm_gui.root.event_generate("<<configEntry>>",
+                                    #                             when="tail",
+                                    #                             state=3)
+                                    msg=['Config',idx2[0],x.color]
+                                    P.bm_gui.update_queue.put(msg)
                                     
                         else:
                             #print("CULL OLD SPOTS - Delete spot from current list",x.dx_call,'\t',
                             #      x.time,'\t',x.frequency,'\t',x.band,"\tage=",age)
                             del P.current[idx2[0]]
-                            P.idx=idx2[0]
-                            P.bm_gui.root.event_generate("<<deleteEntry>>",
-                                                         when="tail",
-                                                         state=2)
+                            #P.idx=idx2[0]
+                            #P.bm_gui.root.event_generate("<<deleteEntry>>",
+                            #                             when="tail",
+                            #                             state=2)
+                            msg=['Delete',idx2[0]]
+                            P.bm_gui.update_queue.put(msg)
                     except:
                         error_trap('GUI->CULL OLD SPOTTS: Problem deleting spot???!!!')
                         print('\tcall=',x.dx_call,'\tfreq=',x.frequency,'\tband=',x.band)
@@ -955,13 +985,13 @@ class ClusterFeed:
                     break
                 
         if idx>=0:
-            P.idx=idx
+            #P.idx=idx
             P.color,c2,age=self.spot_color(match,x)
-            P.bm_gui.root.event_generate("<<configEntry>>",
-                                         when="tail",
-                                         state=3)
-            #self.P.bm_q.put( [idx,None, c] )
-            #print('LB_UPDATE:',dx_call,c)
+            #P.bm_gui.root.event_generate("<<configEntry>>",
+            #                             when="tail",
+            #                             state=3)
+            msg=['Config',idx,P.color]
+            P.bm_gui.update_queue.put(msg)
                 
         # Release lock
         self.lock.release()

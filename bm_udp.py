@@ -142,13 +142,14 @@ def bm_udp_msg_handler(self,sock,msg):
             idx = [i for i,x in enumerate(P.current) if x.dx_call == qso['call'] and x.band==b]
             print('\tb=',b,'\tidx=',idx)
             if len(idx)>0:
-                P.idx=idx[0]
-                P.color='red'
-                print('BM UDP MSG HANDLER: Generating CONFIG event ...')
-                P.bm_gui.root.event_generate("<<configEntry>>",
-                                             when="tail",
-                                             state=3)
-                print('BM UDP MSG HANDLER: Done with CONFIG event')
+                #P.idx=idx[0]
+                #P.color='red'
+                #print('BM UDP MSG HANDLER: Generating CONFIG event ...')
+                #P.bm_gui.root.event_generate("<<configEntry>>",
+                #                             when="tail",
+                #                             state=3)
+                #print('BM UDP MSG HANDLER: Done with CONFIG event')
+                P.bm_gui.update_queue.put( ['Config',idx[0],'red'] )
                 
             """                
             else:
