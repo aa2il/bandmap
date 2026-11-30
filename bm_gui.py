@@ -374,67 +374,6 @@ class BandMapGUI:
         self.root.update_idletasks()
         self.root.update()
 
-        # Bind event handlers for gui updates from other threads
-        # THIS IS NOT VIABLE as Tcl has a memeory leak!!!!
-        #self.root.bind("<<insertEntry>>", self.InsertHandler) 
-        #self.root.bind("<<deleteEntry>>", self.DeleteHandler) 
-        #self.root.bind("<<updateEntry>>", self.UpdateHandler) 
-        #self.root.bind("<<configEntry>>", self.ConfigHandler) 
-        #self.root.bind("<<MaintainSanity>>", self.SanityHandler) 
-        #self.root.bind("<<ClearSpotList>>", self.ClearListHandler) 
-        #self.root.bind("<<SelectBands>>", self.SelectBandsHandler) 
-
-    """
-    # Functions to handle gui updates from non-main threads
-    def InsertHandler(self,evt):
-        P=self.P
-        if P.MEM:
-            P.MEM.take_snapshot('Insert Handler IN ...')
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& INSERT state=',evt.state)
-        self.lb.insert(P.idx,P.entry)
-        self.lb.itemconfigure(P.idx, background=P.color)
-        if P.MEM:
-            P.MEM.take_snapshot('... Insert Handler OUT')
-    
-    def DeleteHandler(self,evt):
-        P=self.P
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& DELETE state=',evt.state)
-        self.lb.delete(P.idx)
-
-    def UpdateHandler(self,evt):
-        P=self.P
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& UPDATE state=',evt.state)
-        # There is no way to change an individual item text in a tk listbox
-        # so we must delete the current entry and re-insert it - ugh!
-        self.lb.delete(P.idx)
-        self.lb.insert(P.idx,P.entry)
-        self.lb.itemconfigure(P.idx, background=P.color)
-    
-    def ConfigHandler(self,evt):
-        P=self.P
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& CONFIG state=',evt.state)
-        self.lb.itemconfigure(P.idx, background=P.color)
-
-    def SanityHandler(self,evt):
-        P=self.P
-        if P.MEM:
-            P.MEM.take_snapshot('Sanity Handler IN ...')
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& SANITY state=',evt.state)
-        self.LBsanity()
-        if P.MEM:
-            P.MEM.take_snapshot('... Sanity Handler OUT')
-    
-    def ClearListHandler(self,evt):
-        P=self.P
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& CLEAR LIST state=',evt.state)
-        self.Clear_Spot_List()
-
-    def SelectBandsHandler(self,evt):
-        P=self.P
-        #print('&&&&&&&&&&&&&&&&&&&&&&&&&&&&& SELECT BANDS state=',evt.state)
-        self.band.set(P.NEW_BAND)
-        self.SelectBands()
-    """
         
     # Function to actually get things going        
     def run(self):
@@ -931,15 +870,11 @@ class BandMapGUI:
     # Callback to clear all spots
     def Clear_Spot_List(self):
         P=self.P
-        if P.MEM:
-            P.MEM.take_snapshot('Clear Spot List IN ...')
         print("\n------------- Clear Spot List -------------",P.CLUSTER,'\n')
         P.nspots=0
         P.SpotList=[];
         P.current=[]
         self.lb.delete(0, END)
-        if P.MEM:
-            P.MEM.take_snapshot('... Clear Spot List OUT')
 
     #########################################################################################
 
@@ -954,11 +889,7 @@ class BandMapGUI:
         if P.GUI_MODE==None:
             P.GUI_MODE = self.mode.get()
                 
-        # Monitor memory usage
-        if P.MEM:
-            P.MEM.take_snapshot('Check Quese')
-
-        # Check the update queue
+        # Check the queue and service any GUI updates
         try:
             while True:
                 msg = self.update_queue.get_nowait()
@@ -981,8 +912,12 @@ class BandMapGUI:
                     self.SelectBands()
                 elif msg[0] == "Clear":
                     self.Clear_Spot_List()
+                elif msg[0] == "Status":
+                    self.status_bar.setText(msg[1])
         except queue.Empty:
             pass
+        except:
+            error_trap('CHECK QUEUE: Problem checking queue')
         
         # Check for antenna or mode or band changes
         # Should combine these two

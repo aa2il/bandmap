@@ -116,7 +116,9 @@ class ClusterFeed:
             inode=0
             while not self.tn and inode<len(KEYS):
                 key = KEYS[inode]
-                self.P.bm_gui.status_bar.setText("Attempting to open node "+P.NODES[key]+' ...')
+                #self.P.bm_gui.status_bar.setText("Attempting to open node "+P.NODES[key]+' ...')
+                msg=['Status',"Attempting to open node "+P.NODES[key]+' ...']
+                P.bm_gui.update_queue.put(msg)
                 self.tn = connection(P.TEST_MODE,P.NODES[key],P.OPERATOR,P.WSJT_FNAME, \
                                   ip_addr=P.WSJT_IP_ADDRESS,port=P.WSJT_PORT)
                 inode += 1
@@ -130,7 +132,9 @@ class ClusterFeed:
         else:
 
             # Connect to specified node 
-            self.P.bm_gui.status_bar.setText("Attempting to open "+P.CLUSTER+' ...')
+            #P.bm_gui.status_bar.setText("Attempting to open "+P.CLUSTER+' ...')
+            msg=['Status',"Attempting to open "+P.CLUSTER+' ...']
+            P.bm_gui.update_queue.put(msg)
             self.tn = connection(P.TEST_MODE,P.CLUSTER,P.OPERATOR,P.WSJT_FNAME, \
                               ip_addr=P.WSJT_IP_ADDRESS,port=P.WSJT_PORT)
 
@@ -389,7 +393,9 @@ class ClusterFeed:
         P=self.P
         
         print("\nCLUSTER FEED-> Reset --- Cluster=",P.CLUSTER,'\n')
-        P.bm_gui.status_bar.setText("RESET - "+P.CLUSTER)
+        #P.bm_gui.status_bar.setText("RESET - "+P.CLUSTER)
+        msg=['Status',"RESET - "+P.CLUSTER]
+        P.bm_gui.update_queue.put(msg)
         self.nerrors=0
 
         #P.bm_gui.root.event_generate("<<ClearSpotList>>",
@@ -413,7 +419,9 @@ class ClusterFeed:
             
         if not OK:
             print("CLUSTER FEED->Reset --- Now what Sherlock?! - Looks like we've lost the telnet connect ***\n")
-            P.bm_gui.status_bar.setText('Lost telnet connection?!')
+            #P.bm_gui.status_bar.setText('Lost telnet connection?!')
+            msg=['Status','Lost telnet connection?!']
+            P.bm_gui.update_queue.put(msg)
             self.tn = None
 
 
@@ -642,7 +650,7 @@ class ClusterFeed:
                             df = int( obj.df )
                             P.current[i].df=obj.df
                             try:
-                                P.entry="%4d  %-10.10s  %+6.6s %-17.17s %+4.4s" % \
+                                entry="%4d  %-10.10s  %+6.6s %-17.17s %+4.4s" % \
                                     (df,dx_call,mode,cleanup(dxcc),obj.snr)
                             except:
                                 error_trap('DIGEST SPOT: ?????')
@@ -651,15 +659,10 @@ class ClusterFeed:
                                 val = obj.wpm
                             else:
                                 val = obj.snr
-                            P.entry="%-6.1f  %-10.19s  %+6.6s %-15.16s %+4.4s" % \
+                            entry="%-6.1f  %-10.19s  %+6.6s %-15.16s %+4.4s" % \
                                 (freq,dx_call,mode,cleanup(dxcc),val)
                             
-                        #P.idx=idx2[0]
-                        #P.color=obj.color
-                        #P.bm_gui.root.event_generate("<<updateEntry>>",
-                        #                             when="tail",
-                        #                             state=5)
-                        msg=['Update',idx2[0],P.entry,obj.color]
+                        msg=['Update',idx2[0],entry,obj.color]
                         P.bm_gui.update_queue.put(msg)
                         
                 else:
@@ -741,14 +744,14 @@ class ClusterFeed:
 
                         if P.CLUSTER=='WSJT':
                             df = int( obj.df )
-                            P.entry="%4d  %-10.10s  %+6.6s %-17.17s %+4.4s" % \
+                            entry="%4d  %-10.10s  %+6.6s %-17.17s %+4.4s" % \
                                 (df,dx_call,mode,cleanup(dxcc),obj.snr)
                         else:
                             if mode in ['CW']:
                                 val = obj.wpm
                             else:
                                 val = obj.snr
-                            P.entry="%-6.1f  %-10.10s  %+6.6s %-15.15s %+4.4s" % \
+                            entry="%-6.1f  %-10.10s  %+6.6s %-15.15s %+4.4s" % \
                                 (freq,dx_call,mode,cleanup(dxcc),val)
 
                         #P.idx=idx2[0]
@@ -756,7 +759,7 @@ class ClusterFeed:
                         #P.bm_gui.root.event_generate("<<insertEntry>>",
                         #                             when="tail",
                         #                             state=1)
-                        msg=['Insert',idx2[0],P.entry,obj.color]
+                        msg=['Insert',idx2[0],entry,obj.color]
                         P.bm_gui.update_queue.put(msg)
  
         # Check if we need to cull old spots

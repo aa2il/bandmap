@@ -1,6 +1,5 @@
 #!/usr/bin/env -S uv run --script
 #
-# NEW: /home/joea/miniconda3/envs/aa2il/bin/python -u
 # OLD: /usr/bin/python3 -u 
 #########################################################################################
 #
@@ -17,8 +16,22 @@
 #
 # The -u forces unubffered output on stdout making debug easier
 #
+# This code has three threads:
+#   - Main GUI
+#   - Cluster Feed
+#   - UDP Client
+#
+# GUI updates from the latter two threads are triggered via a message queue that is polled
+# each second by the Main GUI thread.  This avoids a (HUGE!) memory leak that is inherent in 
+# Tcl/Tk when using an event_generator.  
+#
 # TO DO:
-#   - During big contests, it seems to take some time for the gui to react - matching is slow?
+#   - There is still a small memory leak but is tolerable
+#   - This might be updates to the status message (e.g. scoring) from outside the
+#     Main GUI thread - look into this and correct - mechanism is in place, just nees to
+#     handler in bm_gui.py->CheckQueue
+#   - UDP thread still modifies SPOT WINDOW directly - not called that frequently so haven't
+#     addressed this yet
 #   - REALLY NEED TO CLEAN UP THIS RAT'S NEST!!!!
 #
 ############################################################################################
