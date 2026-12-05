@@ -313,11 +313,11 @@ class ClusterFeed:
                     band2=tmp
                 if band!=band2:
                     print('CLUSTER_FEED: BAND.SET band2=',band2)
-                    #P.NEW_BAND=bands2
+                    #P.NEW_BAND=band2
                     #P.bm_gui.root.event_generate("<<SelectBands>>",
                     #                             when="tail",
                     #                             state=7)
-                    P.bm_gui.update_queue.put(['SetBand',bands2])
+                    P.bm_gui.update_queue.put(['SetBand',band2])
 
             # Check for antenna changes
             #self.SelectAnt(-1)
@@ -446,7 +446,7 @@ class ClusterFeed:
         #if P.GUI_BAND==None:
         #    P.GUI_BAND = P.bm_gui.band.get()
 
-        if not P.bm_gui.READY:
+        if not P.bm_gui.READY and False:
             print('\nDIGEST SPOT: GUI not yet ready - ignoring spot')
             print('\tline=',line)
             return        

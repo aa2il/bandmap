@@ -26,12 +26,8 @@
 # Tcl/Tk when using an event_generator.  
 #
 # TO DO:
-#   - There is still a small memory leak but is tolerable
-#   - This might be updates to the status message (e.g. scoring) from outside the
-#     Main GUI thread - look into this and correct - mechanism is in place, just nees to
-#     handler in bm_gui.py->CheckQueue
-#   - UDP thread still modifies SPOT WINDOW directly - not called that frequently so haven't
-#     addressed this yet
+#   - UDP thread still modifies SPOT WINDOW directly - not called that 
+#     frequently so haven't addressed this yet
 #   - REALLY NEED TO CLEAN UP THIS RAT'S NEST!!!!
 #
 ############################################################################################

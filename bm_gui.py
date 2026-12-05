@@ -893,7 +893,7 @@ class BandMapGUI:
         try:
             while True:
                 msg = self.update_queue.get_nowait()
-                print('CHECK QUEUE: msg=',msg)
+                #print('CHECK QUEUE: msg=',msg)
                 if msg[0] == "Insert":
                     self.lb.insert(msg[1],msg[2])
                     self.lb.itemconfigure(msg[1], background=msg[3])
@@ -966,7 +966,7 @@ class BandMapGUI:
 
         # Check if socket is dead
         if sock and sock.ntimeouts>=10:
-            print('\CHECK QUEUE: *** Too many socket timeouts - port is probably closed - giving up -> sys.exit ***\n')
+            print('\nCHECK QUEUE: *** Too many socket timeouts - port is probably closed - giving up -> sys.exit ***\n')
             sys.exit(0)
 
         # Re-schedule to do it all over again in 1-second
