@@ -33,6 +33,8 @@ k9uiy,Vic,IL
 W5LXS,Roger,TX
 AF7RF,Heather,HI
 K6AR,Jim,CA
+N7JI,Scott,OR
+N5OT,Mark,OK
 
 # CWA 2
 KE7MPO,Skip,WA,Former Student

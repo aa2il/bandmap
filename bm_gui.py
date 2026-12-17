@@ -19,13 +19,12 @@
 #
 #########################################################################################
 
-import sys
-import os
+import sys,os,re,json
 import time
 import socket
-import json
 import platform
 import queue
+from pathlib import Path
 
 from datetime import datetime
 from dx.spot_processing import ChallengeData
@@ -222,19 +221,13 @@ class BandMapGUI:
         else:
             self.root.title("Band Map by AA2IL - Server " + P.SERVER)
 
-        # Move to lower left corner of screen
-        if P.BM_GEO==None:
-            self.screen_width = self.root.winfo_screenwidth()
-            self.screen_height = self.root.winfo_screenheight()
-            print('Screen=',self.screen_width, self.screen_height)
-            w=400
-            h=self.screen_height
-            sz=str(w)+'x'+str(h)+'+'+str(self.screen_width-400)+'+0'
-        else:
-            #bandmap.py -geo 400x790+1520+240
-            sz=P.BM_GEO
-        self.root.geometry(sz)
-
+        # Set/restore window geometry
+        self.restore_geometry(P.BM_GEO)
+        
+        # Hook into the close button ('X') event
+        #self.root.protocol("WM_DELETE_WINDOW", lambda: save_geometry_and_exit(root))
+        self.root.protocol("WM_DELETE_WINDOW", self.save_geometry_and_exit)
+            
         # Add menu bar
         self.create_menu_bar()
 
@@ -346,10 +339,7 @@ class BandMapGUI:
             SIZE=8
         else:
             SIZE=10 
-        if sys.version_info[0]==3:
-            self.lb_font = tkinter.font.Font(family=FAMILY,size=SIZE,weight="bold")
-        else:
-            self.lb_font = tkFont.Font(family=FAMILY,size=SIZE,weight="bold")
+        self.lb_font = tkinter.font.Font(family=FAMILY,size=SIZE,weight="bold")
         self.lb   = Listbox(self.LBframe, yscrollcommand=self.scrollbar.set,font=self.lb_font)
         self.scrollbar.config(command=self.lb.yview)
         self.scrollbar.pack(side=RIGHT, fill=Y)
@@ -1499,7 +1489,7 @@ class BandMapGUI:
         Menu1.add_separator()
         Menu1.add_command(label="Show Log ...", command=self.ShowLog)
         Menu1.add_separator()
-        Menu1.add_command(label="Exit", command=self.root.quit)        
+        Menu1.add_command(label="Exit", command=self.save_geometry_and_exit)
         
         menubar.menu =  Menu1
         menubar["menu"]= menubar.menu  
@@ -1579,6 +1569,97 @@ class BandMapGUI:
         print('Corrections=',P.corrections)
 
     #########################################################################################
+
+    def restore_geometry(self,geo=None):
+
+        root=self.root
+        print('geo=',geo)
+        
+        # Save config in ~/.config/AA2IL/Bandmap.json
+        self.CONFIG_PATH = Path.home() / ".config" / "AA2IL" / ("Bandmap"+self.P.TAG+".json")
+        print('CONFIG_PATH=',self.CONFIG_PATH)
+
+        # Track the exact offset your window manager applies on startup
+        self.wm_offset_x = 0
+        self.wm_offset_y = 0
+    
+        if geo!=None:
+
+            # Geometry was specified on the command line
+            #bandmap.py -geo 400x790+1520+240
+            root.geometry(geo)
+            return
+
+        else:
+
+            # Nothing specified, try restoring from prior session
+            try:
+                if self.CONFIG_PATH.exists():
+                    data = json.loads(self.CONFIG_PATH.read_text())
+                    #print('data=',data)
+                    geometry = data.get("geometry")
+                    #print('geometry=',geometry)
+                    zoomed = data.get("zoomed", False)
+                    
+                    if geometry:
+                        root.geometry(geometry)
+                        
+                        # Force the window manager to map and position the window right now
+                        root.update()
+
+                        # Parse the X and Y we just requested from "WxH+X+Y"
+                        match = re.search(r"\+(-?\d+)\+(-?\d+)$", geometry)
+                        if match:
+                            requested_x = int(match.group(1))
+                            requested_y = int(match.group(2))
+
+                            # Measure the exact shift the window manager added
+                            self.wm_offset_x = root.winfo_x() - requested_x
+                            self.wm_offset_y = root.winfo_y() - requested_y
+
+                    if zoomed:
+                        root.update_idletasks()
+                        root.attributes("-zoomed", True)
+                    return
+                
+            except (json.JSONDecodeError, TclError) as e:
+                print(f"Could not restore window state: {e}")
+
+            # If we get here, there is no prior data so set window in lower left and full height of screen
+            self.screen_width  = root.winfo_screenwidth()
+            self.screen_height = root.winfo_screenheight()
+            print('Screen=',self.screen_width, self.screen_height)
+            w=400
+            h=self.screen_height
+            sz=str(w)+'x'+str(h)+'+'+str(self.screen_width-400)+'+0'
+            root.geometry(sz)
+
+
+    # Saves current window geometry before destroying the window
+    def save_geometry_and_exit(self):
+        root=self.root
+        
+        # Ensure pending layout/geometry updates are processed
+        root.update_idletasks()
+        zoomed = bool(root.attributes("-zoomed"))
+
+        # Calculate and subtract title bar / border offsets
+        width = root.winfo_width()
+        height = root.winfo_height()
+
+        calibrated_x = root.winfo_x() - self.wm_offset_x
+        calibrated_y = root.winfo_y() - self.wm_offset_y
+
+        adjusted_geometry = f"{width}x{height}+{calibrated_x}+{calibrated_y}"
+        data = {"geometry": adjusted_geometry, "zoomed": zoomed}
+        
+        self.CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.CONFIG_PATH.write_text(json.dumps(data, indent=2))
+        except OSError as e:
+            print(f"Failed to save geometry: {e}")
+
+        root.destroy()
 
     #########################################################################################
 

@@ -53,12 +53,10 @@ class PARAMS:
                               choices=list(NODES.keys()) )
         arg_proc.add_argument("-wsjt", help="wsjt", nargs='*', 
                               type=str,default=None)
+        arg_proc.add_argument("-tag", help="Identifier for this instance", 
+                              type=str,default='')
         arg_proc.add_argument("-log", help="Log file (keep track of dupes)",
-                              type=str,
-                              default=None)
-                              #default=None,nargs='*')
-                              #default="~/logs/[MYCALL].adif")
-                              #default="")    #,nargs='+')
+                              type=str, default=None)
         arg_proc.add_argument('-dx_only', action='store_true',
                               help='Show only DX spots')
         arg_proc.add_argument('-nodupes', action='store_true',
@@ -241,6 +239,7 @@ class PARAMS:
     
         self.rootlogger = "dxcsucker"
         self.TIME_OUT=.01
+        self.TAG = args.tag
 
         # Read config file
         self.SETTINGS,self.RCFILE = read_settings('.keyerrc')
